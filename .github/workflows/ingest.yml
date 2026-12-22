@@ -1,0 +1,76 @@
+name: Ingest scam feeds
+
+on:
+  schedule:
+    - cron: "23 */6 * * *"   # every 6 hours, offset from the scan job
+  workflow_dispatch:
+
+concurrency:
+  group: scamwatch-db-write
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  ingest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: pip install httpx tldextract
+
+      - name: Fetch current database from orphan branch
+        run: |
+          if git fetch origin database 2>/dev/null; then
+            if git show origin/database:scamwatch.db > /tmp/scamwatch.db 2>/dev/null; then
+              echo "Loaded existing scamwatch.db"
+            else
+              echo "database branch exists but has no scamwatch.db yet; starting fresh"
+              rm -f /tmp/scamwatch.db
+            fi
+          else
+            echo "database branch does not exist yet; starting fresh"
+            rm -f /tmp/scamwatch.db
+          fi
+
+      - name: Run ingest
+        env:
+          SCAMWATCH_DB_PATH: /tmp/scamwatch.db
+        run: python scripts/ingest_feeds.py
+
+      - name: Commit and push database
+        run: |
+          set -euo pipefail
+          test -f /tmp/scamwatch.db
+
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+
+          if git fetch origin database 2>/dev/null; then
+            git checkout -B database origin/database
+          else
+            git checkout --orphan database
+            git rm -rf --cached . >/dev/null 2>&1 || true
+            find . -mindepth 1 -maxdepth 1 ! -name '.git' -exec rm -rf {} +
+          fi
+
+          cp /tmp/scamwatch.db scamwatch.db
+          git add scamwatch.db
+
+          if git diff --cached --quiet; then
+            echo "No DB changes to commit"
+            exit 0
+          fi
+
+          git commit -m "chore: ingest scam feeds [vercel skip]"
+          git push origin database
