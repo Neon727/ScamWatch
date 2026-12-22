@@ -1,0 +1,78 @@
+name: Scan due scam sites
+
+on:
+  schedule:
+    - cron: "*/30 * * * *"   # every 30 minutes
+  workflow_dispatch:
+
+concurrency:
+  group: scamwatch-db-write
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: pip install httpx tldextract
+
+      - name: Fetch current database from orphan branch
+        run: |
+          if git fetch origin database 2>/dev/null; then
+            if git show origin/database:scamwatch.db > /tmp/scamwatch.db 2>/dev/null; then
+              echo "Loaded existing scamwatch.db"
+            else
+              echo "database branch exists but has no scamwatch.db yet; starting fresh"
+              rm -f /tmp/scamwatch.db
+            fi
+          else
+            echo "database branch does not exist yet; starting fresh"
+            rm -f /tmp/scamwatch.db
+          fi
+
+      - name: Run due scans
+        env:
+          SCAMWATCH_DB_PATH: /tmp/scamwatch.db
+          SCAMWATCH_MAX_PER_RUN: "40"
+          SCAMWATCH_CONCURRENCY: "4"
+        run: python scripts/run_scans.py
+
+      - name: Commit and push database
+        run: |
+          set -euo pipefail
+          test -f /tmp/scamwatch.db
+
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+
+          if git fetch origin database 2>/dev/null; then
+            git checkout -B database origin/database
+          else
+            git checkout --orphan database
+            git rm -rf --cached . >/dev/null 2>&1 || true
+            find . -mindepth 1 -maxdepth 1 ! -name '.git' -exec rm -rf {} +
+          fi
+
+          cp /tmp/scamwatch.db scamwatch.db
+          git add scamwatch.db
+
+          if git diff --cached --quiet; then
+            echo "No DB changes to commit"
+            exit 0
+          fi
+
+          git commit -m "chore: scan scam sites [vercel skip]"
+          git push origin database
