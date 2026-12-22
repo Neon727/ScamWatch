@@ -1,0 +1,53 @@
+name: 🔎 Scan Request
+description: Request a suspicious URL to be queued for scanning by ScamWatch
+title: "[Scan]: "
+labels: ["scan-request"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use this to request a new URL be added to ScamWatch.
+        Please only submit public `http://` or `https://` URLs — no localhost, private IPs, or internal hostnames.
+
+  - type: input
+    id: url
+    attributes:
+      label: URL to scan
+      description: The full suspicious URL (pre-filled if you came from /api/check)
+      placeholder: "https://example-scam.xyz/login"
+    validations:
+      required: true
+
+  - type: textarea
+    id: context
+    attributes:
+      label: Context / why is this suspicious?
+      description: Where did you find it, what it claims to be, brand it impersonates, etc.
+      placeholder: "Received via Discord DM, claims to be a BeamNG mod download, asks for PayPal login..."
+    validations:
+      required: false
+
+  - type: dropdown
+    id: category
+    attributes:
+      label: Scam type (best guess)
+      options:
+        - Phishing / credential theft
+        - Fake store / product scam
+        - Fake mod / game download
+        - Crypto / wallet drainer
+        - Tech support / popup scam
+        - Parked / expired domain
+        - Other / unsure
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: confirm
+    attributes:
+      label: Confirmation
+      options:
+        - label: This is a public URL and does not point to localhost or a private/internal IP.
+          required: true
+        - label: I understand ScamWatch scores are heuristic risk signals, not definitive legal verdicts.
+          required: true
