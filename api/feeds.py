@@ -7,7 +7,7 @@ TIMEOUT = httpx.Timeout(connect=8.0, read=15.0, write=8.0, pool=8.0)
 
 
 def fetch_openphish() -> list[str]:
-    with httpx.Client(headers={"User-Agent": UA}, timeout=TIMEOUT) as client:
+    with httpx.Client(headers={"User-Agent": UA}, timeout=TIMEOUT, follow_redirects=True) as client:
         r = client.get(OPENPHISH_FEED)
         r.raise_for_status()
         return [line.strip() for line in r.text.splitlines() if line.strip().startswith("http")]
